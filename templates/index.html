@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CueBook — Онлайн-бронювання столів більярдного клубу</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+    <div class="container topbar-inner">
+        <div class="brand">
+            <span class="brand-badge">🎱</span>
+            <div>
+                <h1>CueBook</h1>
+                <p>Система онлайн-бронювання більярдного клубу</p>
+            </div>
+        </div>
+        <nav class="nav-links">
+            <a href="#booking-section">Забронювати</a>
+            <a href="#lookup-section">Моє бронювання</a>
+            <a href="/admin" class="btn-outline">Кабінет адміністратора</a>
+        </nav>
+    </div>
+</header>
+
+<main class="container">
+    <section class="hero">
+        <div class="hero-content">
+            <span class="pill">MVP v1.0 • Миттєве підтвердження без дзвінків</span>
+            <h2>Оберіть стіл та забронюйте гру за 30 секунд</h2>
+            <p>Актуальний розклад 3 професійних столів, прозорий розрахунок денного (до 18:00) та вечірнього (після 18:00) тарифів і гарантований 15-хвилинний технічний буфер підготовки сукна.</p>
+        </div>
+    </section>
+
+    <section class="tables-grid">
+        {% for t in tables %}
+        <article class="card table-card" data-table-id="{{ t.id }}">
+            <div class="table-header">
+                <span class="tag">{{ t.game_type }} • {{ t.size_ft }} фт</span>
+                <h3>{{ t.name }}</h3>
+            </div>
+            <p class="muted">{{ t.description }}</p>
+            <div class="rates">
+                <div><span>Денний (10:00–18:00):</span> <strong>{{ "%.0f"|format(t.day_rate) }} грн/год</strong></div>
+                <div><span>Вечірній (18:00–23:00):</span> <strong>{{ "%.0f"|format(t.evening_rate) }} грн/год</strong></div>
+            </div>
+            <button type="button" class="btn-secondary select-table-btn" data-id="{{ t.id }}">Обрати цей стіл</button>
+        </article>
+        {% endfor %}
+    </section>
+
+    <section id="booking-section" class="booking-layout">
+        <div class="card">
+            <h3>Онлайн-бронювання столу</h3>
+            <form id="booking-form">
+                <div class="form-row">
+                    <label>Ігровий стіл
+                        <select id="table_id" name="table_id" required>
+                            {% for t in tables %}
+                            <option value="{{ t.id }}">{{ t.name }} ({{ t.game_type }})</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>Дата гри
+                        <input type="date" id="booking_date" name="booking_date" value="{{ today }}" min="{{ today }}" required>
+                    </label>
+                </div>
+
+                <div class="form-row">
+                    <label>Час початку
+                        <select id="start_time" name="start_time" required>
+                            {% for h in range(10, 23) %}
+                            <option value="{{ '%02d:00'|format(h) }}" {% if h == 18 %}selected{% endif %}>{{ '%02d:00'|format(h) }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>Тривалість (годин)
+                        <select id="duration_hours" name="duration_hours" required>
+                            <option value="1">1 година</option>
+                            <option value="2" selected>2 години</option>
+                            <option value="3">3 години</option>
+                            <option value="4">4 години</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div id="quote-box" class="quote-box">
+                    <div class="quote-main">
+                        <span>Орієнтовна вартість (оплата в клубі):</span>
+                        <strong id="quote-price">— грн</strong>
+                    </div>
+                    <div id="quote-breakdown" class="quote-sub"></div>
+                    <div id="quote-status" class="quote-status"></div>
+                </div>
+
+                <div class="form-row">
+                    <label>Ваше ім'я
+                        <input type="text" id="customer_name" name="customer_name" placeholder="Наприклад, Артем" required minlength="2">
+                    </label>
+                    <label>Номер телефону
+                        <input type="tel" id="customer_phone" name="customer_phone" placeholder="+380671234567" required>
+                    </label>
+                </div>
+
+                <button type="submit" id="submit-btn" class="btn-primary">Підтвердити бронювання</button>
+                <div id="form-feedback" class="feedback"></div>
+            </form>
+        </div>
+
+        <div class="card">
+            <h3>Зайняті слоти на обрану дату</h3>
+            <p class="muted">Між бронюваннями автоматично резервується {{ buffer_minutes }} хв технічного буфера.</p>
+            <div id="schedule-list" class="schedule-list">Завантаження розкладу...</div>
+        </div>
+    </section>
+
+    <section id="lookup-section" class="card lookup-card">
+        <h3>Перевірка або скасування бронювання</h3>
+        <p class="muted">Введіть унікальний код бронювання (наприклад, <code>#CB-1002</code>), щоб перевірити статус або скасувати гру (не менше ніж за 60 хв до початку).</p>
+        <div class="lookup-row">
+            <input type="text" id="lookup-code" placeholder="#CB-1002">
+            <button type="button" id="lookup-btn" class="btn-secondary">Перевірити</button>
+        </div>
+        <div id="lookup-result" class="lookup-result"></div>
+    </section>
+</main>
+
+<div id="confirm-modal" class="modal hidden">
+    <div class="modal-card">
+        <span class="pill success">Бронювання підтверджено!</span>
+        <h3>Ваш код: <span id="modal-code" class="code-highlight"></span></h3>
+        <p id="modal-details"></p>
+        <p class="muted">Збережіть цей код і назвіть його адміністратору при вході в клуб. Оплата здійснюється на місці.</p>
+        <button type="button" id="close-modal-btn" class="btn-primary">Зрозуміло</button>
+    </div>
+</div>
+
+<footer class="footer">
+    <div class="container">
+        <p>CueBook MVP v1.0 • Розроблено в межах курсу «Управління ІТ-проектами» (ЧНУ ім. Ю. Федьковича) • Воловідник Дмитро, гр. 276-2</p>
+    </div>
+</footer>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

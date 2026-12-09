@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CueBook Admin — Панель адміністратора залу</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+    <div class="container topbar-inner">
+        <div class="brand">
+            <span class="brand-badge">🎱</span>
+            <div>
+                <h1>CueBook Admin</h1>
+                <p>Робоче місце адміністратора більярдного клубу</p>
+            </div>
+        </div>
+        <nav class="nav-links">
+            <a href="/">← На сайт клієнта</a>
+            {% if mode == 'dashboard' %}
+            <a href="/admin/logout" class="btn-outline">Вийти</a>
+            {% endif %}
+        </nav>
+    </div>
+</header>
+
+<main class="container">
+{% if mode == 'login' %}
+    <section class="card login-card">
+        <h2>Вхід у панель адміністратора</h2>
+        <p class="muted">Демо-пароль для захисту: <code>admin2026</code></p>
+        {% if error %}<div class="feedback error">{{ error }}</div>{% endif %}
+        <form method="post">
+            <label>Пароль адміністратора
+                <input type="password" name="password" placeholder="Введіть пароль" required>
+            </label>
+            <button type="submit" class="btn-primary">Увійти</button>
+        </form>
+    </section>
+{% else %}
+    <section class="admin-header">
+        <div>
+            <h2>Розклад залу на {{ selected_date }}</h2>
+            <p class="muted">Контроль зайнятості столів, реєстрація телефонних броней та управління статусами.</p>
+        </div>
+        <form method="get" class="date-filter">
+            <input type="date" name="date" value="{{ selected_date }}" onchange="this.form.submit()">
+        </form>
+    </section>
+
+    <section class="kpi-grid">
+        <div class="card kpi-card">
+            <span class="muted">Активних бронювань</span>
+            <strong>{{ stats.count }}</strong>
+        </div>
+        <div class="card kpi-card">
+            <span class="muted">Заброньовано годин</span>
+            <strong>{{ stats.total_hours }} год</strong>
+        </div>
+        <div class="card kpi-card">
+            <span class="muted">Завантаженість залу</span>
+            <strong>{{ stats.occupancy_pct }}%</strong>
+        </div>
+        <div class="card kpi-card">
+            <span class="muted">Очікувана виручка</span>
+            <strong>{{ "%.0f"|format(stats.expected_revenue) }} грн</strong>
+        </div>
+    </section>
+
+    <section class="booking-layout">
+        <div class="card">
+            <h3>Ручне додавання броні (телефон / стійка)</h3>
+            <form id="admin-booking-form">
+                <input type="hidden" id="adm_date" value="{{ selected_date }}">
+                <div class="form-row">
+                    <label>Стіл
+                        <select id="adm_table_id">
+                            {% for t in tables %}
+                            <option value="{{ t.id }}">{{ t.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>Час початку
+                        <select id="adm_start_time">
+                            {% for h in range(10, 23) %}
+                            <option value="{{ '%02d:00'|format(h) }}">{{ '%02d:00'|format(h) }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                </div>
+                <div class="form-row">
+                    <label>Тривалість
+                        <select id="adm_duration">
+                            <option value="1">1 год</option>
+                            <option value="2" selected>2 год</option>
+                            <option value="3">3 год</option>
+                            <option value="4">4 год</option>
+                        </select>
+                    </label>
+                    <label>Ім'я клієнта
+                        <input type="text" id="adm_name" placeholder="Ім'я гостя" required>
+                    </label>
+                </div>
+                <label>Телефон клієнта
+                    <input type="tel" id="adm_phone" placeholder="+380670000000" required>
+                </label>
+                <button type="submit" class="btn-primary">Додати бронювання</button>
+                <div id="adm-feedback" class="feedback"></div>
+            </form>
+        </div>
+
+        <div class="card">
+            <h3>Журнал бронювань на {{ selected_date }}</h3>
+            {% if bookings %}
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Код</th>
+                            <th>Стіл</th>
+                            <th>Час</th>
+                            <th>Клієнт</th>
+                            <th>Сума</th>
+                            <th>Статус</th>
+                            <th>Дії</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for b in bookings %}
+                        <tr>
+                            <td><code>{{ b.booking_code }}</code></td>
+                            <td>{{ b.table_name }}</td>
+                            <td>{{ b.start_time }}–{{ b.end_time }}</td>
+                            <td>{{ b.customer_name }}<br><small class="muted">{{ b.customer_phone }} ({{ b.source }})</small></td>
+                            <td>{{ "%.0f"|format(b.total_price) }} грн</td>
+                            <td><span class="badge badge-{{ b.status|lower }}">{{ b.status }}</span></td>
+                            <td class="actions-cell">
+                                {% if b.status == 'Confirmed' %}
+                                <button class="btn-xs" onclick="updateStatus({{ b.id }}, 'Active')">Почати</button>
+                                <button class="btn-xs danger" onclick="updateStatus({{ b.id }}, 'Cancelled')">Скасувати</button>
+                                {% elif b.status == 'Active' %}
+                                <button class="btn-xs" onclick="updateStatus({{ b.id }}, 'Completed')">Завершити</button>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="muted">На цю дату бронювань поки немає.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <script>
+    document.getElementById('admin-booking-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fb = document.getElementById('adm-feedback');
+        fb.textContent = '';
+        const payload = {
+            table_id: document.getElementById('adm_table_id').value,
+            booking_date: document.getElementById('adm_date').value,
+            start_time: document.getElementById('adm_start_time').value,
+            duration_hours: document.getElementById('adm_duration').value,
+            customer_name: document.getElementById('adm_name').value,
+            customer_phone: document.getElementById('adm_phone').value
+        };
+        const res = await fetch('/api/admin/bookings', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            fb.className = 'feedback error';
+            fb.textContent = data.error || 'Помилка створення';
+            return;
+        }
+        window.location.reload();
+    });
+
+    async function updateStatus(id, status) {
+        const res = await fetch(`/api/admin/bookings/${id}`, {
+            method: 'PATCH',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({status})
+        });
+        if (res.ok) window.location.reload();
+    }
+    </script>
+{% endif %}
+</main>
+</body>
+</html>
